@@ -16,18 +16,14 @@ class FakeEmbedder:
         return [[1.0] + [0.0] * 767 for _ in texts]
 
 
-@pytest.fixture
-def db(conn):
-    conn.execute("delete from notes")  # rolled back at teardown; real data is safe
-    return conn
-
-
 def _run(db, vault, emb, **kw):
     return ingest_vault(db, emb, vault, commit_each=False, **kw)
 
 
 def _vault(tmp_path):
-    (tmp_path / "a.md").write_text("# Alpha\n\n## Deadlines\nApplications close in March.\n")
+    (tmp_path / "a.md").write_text(
+        "# Alpha\n\n## Deadlines\nApplications close in March.\n"
+    )
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "b.md").write_text("No heading here, just text.\n")
     return tmp_path
@@ -99,7 +95,14 @@ def test_missing_vault_is_refused(db, tmp_path):
 
 
 def test_iter_markdown_skips_inbox_and_dot_folders(tmp_path):
-    for rel in ["keep.md", "x/keep2.md", "inbox/pending.md", ".git/c.md", ".obsidian/n.md", ".hidden.md"]:
+    for rel in [
+        "keep.md",
+        "x/keep2.md",
+        "inbox/pending.md",
+        ".git/c.md",
+        ".obsidian/n.md",
+        ".hidden.md",
+    ]:
         f = tmp_path / rel
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text("# t\n")

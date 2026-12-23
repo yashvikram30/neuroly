@@ -15,7 +15,11 @@ Nothing here.
 
 def test_splits_on_headings_with_breadcrumbs():
     chunks = chunk_markdown(SAMPLE)
-    assert [c.heading for c in chunks] == ["Intro", "Intro › Deadlines", "Intro › Other"]
+    assert [c.heading for c in chunks] == [
+        "Intro",
+        "Intro › Deadlines",
+        "Intro › Other",
+    ]
     assert "Alpha" in chunks[1].text and "Beta" in chunks[1].text
 
 
@@ -37,7 +41,9 @@ def test_hash_lines_inside_code_fence_are_not_headings():
     chunks = chunk_markdown(md)
     assert [c.heading for c in chunks] == ["Title"]
     assert "# not a heading" in chunks[0].text
-    assert "x = 1\n\ny = 2" in chunks[0].text  # blank line inside fence did not split it
+    assert (
+        "x = 1\n\ny = 2" in chunks[0].text
+    )  # blank line inside fence did not split it
 
 
 def _long_section():

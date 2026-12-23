@@ -15,6 +15,8 @@ def test_chunk_roundtrip_and_keyword_column(conn):
         (note_id, "applications close in March", [0.1] * 768),
     )
     hit = conn.execute(
-        "select count(*) from chunks where tsv @@ plainto_tsquery('english','application')"
+        "select count(*) from chunks where note_id = %s"
+        " and tsv @@ plainto_tsquery('english','application')",
+        (note_id,),
     ).fetchone()[0]
     assert hit == 1

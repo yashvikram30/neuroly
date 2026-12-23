@@ -13,3 +13,10 @@ def conn():
     yield c
     c.rollback()
     c.close()
+
+
+@pytest.fixture
+def db(conn):
+    """Like `conn`, but starts with empty notes. The delete is rolled back, so real data is safe."""
+    conn.execute("delete from notes")
+    return conn

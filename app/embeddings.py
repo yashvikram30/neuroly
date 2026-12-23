@@ -51,7 +51,9 @@ class GeminiEmbedder:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), BATCH_SIZE):
-            out.extend(self._post_batch(texts[i : i + BATCH_SIZE], "RETRIEVAL_DOCUMENT"))
+            out.extend(
+                self._post_batch(texts[i : i + BATCH_SIZE], "RETRIEVAL_DOCUMENT")
+            )
         return out
 
     def embed_query(self, text: str) -> list[float]:

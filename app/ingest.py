@@ -63,7 +63,9 @@ def ingest_note(
     title = note_title(text, path)
     chunks = chunk_markdown(text)
     vectors = (
-        embedder.embed_documents([_embed_input(title, c) for c in chunks]) if chunks else []
+        embedder.embed_documents([_embed_input(title, c) for c in chunks])
+        if chunks
+        else []
     )
 
     note_id = conn.execute(

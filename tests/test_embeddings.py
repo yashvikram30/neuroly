@@ -30,7 +30,9 @@ def test_embed_documents_batches_and_normalizes():
         reqs = json.loads(request.content)["requests"]
         calls.append(len(reqs))
         assert all(r["taskType"] == "RETRIEVAL_DOCUMENT" for r in reqs)
-        return httpx.Response(200, json={"embeddings": [{"values": [3.0, 4.0]} for _ in reqs]})
+        return httpx.Response(
+            200, json={"embeddings": [{"values": [3.0, 4.0]} for _ in reqs]}
+        )
 
     vecs = _mock_embedder(handler).embed_documents(["x"] * 120)
     assert calls == [50, 50, 20]
