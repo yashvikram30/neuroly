@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     database_url: str = ""
     gemini_api_key: str = ""
+    vault_path: str = ""
 
 
 def connect() -> psycopg.Connection:
