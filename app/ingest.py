@@ -55,9 +55,13 @@ def ingest_note(
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     row = conn.execute(
-        "select id, content_hash from notes where path = %s", (rel,)
+        "select id, content_hash, content from notes where path = %s", (rel,)
     ).fetchone()
     if row and row[1] == digest:
+        if (
+            row[2] is None
+        ):  # note ingested before the content column existed: backfill, no re-embed
+            conn.execute("update notes set content = %s where id = %s", (text, row[0]))
         return "skipped"
 
     title = note_title(text, path)
@@ -70,14 +74,15 @@ def ingest_note(
 
     note_id = conn.execute(
         """
-        insert into notes (path, title, content_hash) values (%s, %s, %s)
+        insert into notes (path, title, content_hash, content) values (%s, %s, %s, %s)
         on conflict (path) do update
             set title = excluded.title,
                 content_hash = excluded.content_hash,
+                content = excluded.content,
                 updated_at = now()
         returning id
         """,
-        (rel, title, digest),
+        (rel, title, digest, text),
     ).fetchone()[0]
     conn.execute("delete from chunks where note_id = %s", (note_id,))
     with conn.cursor() as cur:

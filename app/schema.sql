@@ -22,3 +22,21 @@ CREATE TABLE IF NOT EXISTS chunks (
 -- No vector index yet: an exact scan is fast for a small vault.
 -- Add HNSW (CREATE INDEX ... USING hnsw (embedding vector_cosine_ops)) once chunks reach ~10k.
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
+
+-- Full note text, so agents can read a whole note (get_context) and updates can be diffed.
+ALTER TABLE notes ADD COLUMN IF NOT EXISTS content text;
+
+-- Agent-proposed writes wait here until Yash approves them (scripts/pending.py).
+-- Pending text lives in the DB, not the vault, so the hosted server never needs vault access.
+CREATE TABLE IF NOT EXISTS pending_notes (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    action     text NOT NULL CHECK (action IN ('add', 'update')),
+    path       text NOT NULL,               -- relative path inside the vault
+    content    text NOT NULL,               -- full proposed Markdown
+    agent      text NOT NULL,               -- which agent proposed it
+    reason     text,
+    status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    decided_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS pending_notes_status_idx ON pending_notes (status, created_at);
