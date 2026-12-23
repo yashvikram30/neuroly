@@ -14,9 +14,11 @@ CREATE TABLE IF NOT EXISTS chunks (
     chunk_index integer NOT NULL,
     heading     text,                       -- nearest Markdown heading, for citations
     text        text NOT NULL,
-    embedding   vector(768),                -- nomic-embed-text dimension
+    embedding   vector(768),                -- gemini-embedding-001 at 768 dims (app/embeddings.py)
     tsv         tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
     UNIQUE (note_id, chunk_index)
 );
 
+-- No vector index yet: an exact scan is fast for a small vault.
+-- Add HNSW (CREATE INDEX ... USING hnsw (embedding vector_cosine_ops)) once chunks reach ~10k.
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
