@@ -25,6 +25,14 @@ def agent_for_key(raw_keys: str, presented: str) -> str | None:
     return found
 
 
+def agent_from_header(raw_keys: str, authorization: str | None) -> str | None:
+    """'Bearer <key>' header value -> agent name, or None."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return agent_for_key(raw_keys, token.strip())
+
+
 def get_agent_keys() -> str:
     return Settings().agent_keys
 
