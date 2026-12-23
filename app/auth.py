@@ -1,4 +1,9 @@
 import hmac
+from typing import Annotated
+
+from fastapi import Depends, Header, HTTPException
+
+from app.db import Settings
 
 
 def parse_agent_keys(raw: str) -> dict[str, str]:
@@ -18,3 +23,25 @@ def agent_for_key(raw_keys: str, presented: str) -> str | None:
         if hmac.compare_digest(key.encode(), presented.encode()):
             found = name
     return found
+
+
+def get_agent_keys() -> str:
+    return Settings().agent_keys
+
+
+def require_agent(
+    raw_keys: Annotated[str, Depends(get_agent_keys)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> str:
+    """FastAPI dependency: returns the calling agent's name or raises 401."""
+    scheme, _, token = (authorization or "").partition(" ")
+    agent = (
+        agent_for_key(raw_keys, token.strip()) if scheme.lower() == "bearer" else None
+    )
+    if agent is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return agent

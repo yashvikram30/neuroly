@@ -5,11 +5,11 @@ from typing import Annotated
 import psycopg
 from fastapi import Depends, FastAPI, Query
 
+from app.auth import require_agent
 from app.db import connect
 from app.embeddings import GeminiEmbedder
 from app.search import search
 
-# NOTE: no authentication yet (Day 3). Run locally only; do not deploy before API-key auth exists.
 app = FastAPI(title="neuroly")
 
 
@@ -25,7 +25,8 @@ def get_embedder() -> GeminiEmbedder:
     return GeminiEmbedder()
 
 
-@app.get("/search")
+# Auth runs first: a bad key is rejected before any DB connection or Gemini client is created.
+@app.get("/search", dependencies=[Depends(require_agent)])
 def search_endpoint(
     q: Annotated[str, Query(min_length=1)],
     conn: Annotated[psycopg.Connection, Depends(get_conn)],

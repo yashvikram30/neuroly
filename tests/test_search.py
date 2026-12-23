@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.auth import get_agent_keys
 from app.main import app, get_conn, get_embedder
 from app.search import bm25_rank, rrf, search, tokenize
 
@@ -126,13 +127,17 @@ def test_search_endpoint(db):
     _seed(db, ROWS)
     app.dependency_overrides[get_conn] = lambda: db
     app.dependency_overrides[get_embedder] = lambda: QueryEmbedder(_vec(2))
+    app.dependency_overrides[get_agent_keys] = lambda: "muse:secret-key"
     try:
         client = TestClient(app)
-        r = client.get("/search", params={"q": "visa sponsorship", "limit": 2})
+        auth = {"Authorization": "Bearer secret-key"}
+        r = client.get(
+            "/search", params={"q": "visa sponsorship", "limit": 2}, headers=auth
+        )
         assert r.status_code == 200
         body = r.json()
         assert body["query"] == "visa sponsorship"
         assert body["results"][0]["citation"] == "both.md › Visa"
-        assert client.get("/search").status_code == 422  # q is required
+        assert client.get("/search", headers=auth).status_code == 422  # q is required
     finally:
         app.dependency_overrides.clear()
