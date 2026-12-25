@@ -8,6 +8,7 @@ from typing import Protocol
 import psycopg
 
 from app.chunking import Chunk, chunk_markdown
+from app.links import extract_links
 
 EXCLUDE_DIRS = {"inbox"}  # agent proposals wait here until approved
 
@@ -46,6 +47,20 @@ def _embed_input(title: str, chunk: Chunk) -> str:
     return f"{context}\n\n{chunk.text}"
 
 
+def _replace_links(
+    conn: psycopg.Connection, note_id, markdown: str, rel_path: str
+) -> None:
+    links = extract_links(markdown, source_path=rel_path)
+    conn.execute("delete from note_links where source_note_id = %s", (note_id,))
+    if links:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "insert into note_links (source_note_id, raw_target, link_kind)"
+                " values (%s, %s, %s)",
+                [(note_id, link.raw_target, link.link_kind) for link in links],
+            )
+
+
 def ingest_note(
     conn: psycopg.Connection, embedder: Embedder, vault: Path, path: Path
 ) -> str:
@@ -62,6 +77,18 @@ def ingest_note(
             row[2] is None
         ):  # note ingested before the content column existed: backfill, no re-embed
             conn.execute("update notes set content = %s where id = %s", (text, row[0]))
+        has_links = conn.execute(
+            "select 1 from note_links where source_note_id = %s limit 1", (row[0],)
+        ).fetchone()
+        if not has_links:
+            links = extract_links(text, source_path=rel)
+            if links:
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        "insert into note_links (source_note_id, raw_target, link_kind)"
+                        " values (%s, %s, %s) on conflict do nothing",
+                        [(row[0], link.raw_target, link.link_kind) for link in links],
+                    )
         return "skipped"
 
     title = note_title(text, path)
@@ -91,6 +118,7 @@ def ingest_note(
             " values (%s, %s, %s, %s, %s)",
             [(note_id, c.index, c.heading, c.text, v) for c, v in zip(chunks, vectors)],
         )
+    _replace_links(conn, note_id, text, rel)
     return "updated" if row else "added"
 
 

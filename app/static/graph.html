@@ -1,0 +1,1300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>neuroly — graph</title>
+<style>
+  :root {
+    --bg: #0d1016;
+    --panel: rgba(19, 24, 33, 0.92);
+    --panel-solid: #131821;
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #e6ebf2;
+    --muted: #8b95a7;
+    --accent: #60a5fa;
+    --semantic: #2dd4bf;
+    --pending: #f59e0b;
+    --danger: #f87171;
+    --add-bg: rgba(34, 197, 94, 0.14);
+    --add-fg: #86efac;
+    --del-bg: rgba(248, 113, 113, 0.14);
+    --del-fg: #fca5a5;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  #canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  #canvas.dragging { cursor: grabbing; }
+  #canvas.hovering { cursor: pointer; }
+
+  .hidden { display: none !important; }
+
+  /* Login overlay */
+  #login-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #161d2b 0%, var(--bg) 70%);
+    z-index: 40;
+  }
+  .login-card {
+    width: min(360px, 92vw);
+    padding: 28px;
+    border-radius: 14px;
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  .login-card h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .login-card p {
+    margin: 0 0 18px;
+    color: var(--muted);
+  }
+  .login-card input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0a0d12;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .login-card input:focus { border-color: var(--accent); }
+  .login-card button {
+    margin-top: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #071019;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .login-card button:hover { filter: brightness(1.08); }
+  #login-error {
+    margin-top: 10px;
+    color: var(--danger);
+    font-size: 12px;
+    min-height: 16px;
+  }
+
+  /* Left HUD */
+  #hud {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    width: 268px;
+    max-height: calc(100vh - 28px);
+    overflow-y: auto;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    z-index: 10;
+  }
+  .hud-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .hud-title {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .hud-sub { color: var(--muted); font-size: 11px; }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .stat {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+  }
+  #search {
+    width: 100%;
+    padding: 7px 10px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+  }
+  #search:focus { border-color: var(--accent); }
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 10px 0 6px;
+  }
+  .toggles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { accent-color: var(--accent); margin: 0; }
+  .slider-row {
+    margin-top: 8px;
+  }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--semantic);
+    margin: 0;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .chip.active {
+    border-color: var(--accent);
+    background: rgba(96, 165, 250, 0.16);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(96, 165, 250, 0.12);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    font-size: 11px;
+  }
+  .focus-bar span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .btn {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.1); }
+  .btn-primary {
+    background: rgba(96, 165, 250, 0.18);
+    border-color: rgba(96, 165, 250, 0.4);
+  }
+  .btn-small {
+    padding: 3px 7px;
+    font-size: 11px;
+    flex: 0 0 auto;
+  }
+
+  /* Empty / status toast */
+  #status {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  /* Right slide-over side panel */
+  #side-panel {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    bottom: 14px;
+    width: min(440px, calc(100vw - 28px));
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 20;
+  }
+  .sp-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .sp-head-text { flex: 1; min-width: 0; }
+  .sp-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+  .sp-path {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    word-break: break-all;
+  }
+  .sp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    align-items: center;
+  }
+  .badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .badge-pending { color: var(--pending); border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.12); }
+  .badge-ghost { color: var(--muted); }
+  .sp-close {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  .sp-close:hover { color: var(--text); }
+  .sp-body {
+    padding: 14px 16px 20px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .sp-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .rel-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+  }
+  .rel-item:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(96, 165, 250, 0.4); }
+  .rel-item.unresolved { color: var(--muted); border-style: dashed; }
+  .rel-score { color: var(--semantic); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .rel-kind { color: var(--muted); font-size: 10px; }
+
+  /* Markdown preview */
+  .md {
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.6;
+    word-break: break-word;
+  }
+  .md h1, .md h2, .md h3, .md h4 { margin: 14px 0 6px; line-height: 1.3; letter-spacing: -0.01em; }
+  .md h1 { font-size: 17px; }
+  .md h2 { font-size: 15px; color: #dbeafe; }
+  .md h3 { font-size: 13.5px; color: #cbd5e1; }
+  .md p { margin: 6px 0; }
+  .md ul { margin: 6px 0; padding-left: 20px; }
+  .md li { margin: 2px 0; }
+  .md blockquote {
+    margin: 8px 0;
+    padding: 4px 12px;
+    border-left: 3px solid rgba(96, 165, 250, 0.5);
+    color: var(--muted);
+  }
+  .md code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .md pre {
+    margin: 8px 0;
+    padding: 10px;
+    border-radius: 8px;
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .md pre code { background: none; padding: 0; }
+  .md a { color: var(--accent); }
+  .diff {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 0;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .diff div { padding: 0 10px; }
+  .diff .add { background: var(--add-bg); color: var(--add-fg); }
+  .diff .del { background: var(--del-bg); color: var(--del-fg); }
+  .diff .hunk { color: var(--accent); }
+  .cli-hint {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    color: #fde68a;
+    font-size: 11.5px;
+  }
+  .cli-hint code {
+    display: block;
+    margin-top: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--text);
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="login-overlay" class="hidden">
+  <form class="login-card" id="login-form">
+    <h1>neuroly graph</h1>
+    <p>Enter your <code>VIEWER_TOKEN</code> to explore the knowledge graph.</p>
+    <input id="login-token" type="password" autocomplete="current-password" placeholder="Viewer token" required>
+    <button type="submit">Sign in</button>
+    <div id="login-error"></div>
+  </form>
+</div>
+
+<aside id="hud" class="hidden">
+  <div class="hud-header">
+    <span class="hud-title">neuroly</span>
+    <span class="hud-sub">knowledge graph</span>
+  </div>
+  <div class="stats" id="stats"></div>
+  <input id="search" type="search" placeholder="Search notes… (Enter to jump)">
+
+  <div class="section-label">Layers</div>
+  <div class="toggles">
+    <label class="toggle"><input type="checkbox" id="opt-links" checked>Links</label>
+    <label class="toggle"><input type="checkbox" id="opt-semantic" checked>Semantic</label>
+    <label class="toggle"><input type="checkbox" id="opt-unresolved" checked>Unresolved</label>
+    <label class="toggle"><input type="checkbox" id="opt-pending">Pending</label>
+  </div>
+
+  <div class="slider-row">
+    <div class="slider-head"><span>Min similarity</span><span id="lbl-sim">0.65</span></div>
+    <input type="range" id="opt-sim" min="0.30" max="0.95" step="0.01" value="0.65">
+  </div>
+  <div class="slider-row">
+    <div class="slider-head"><span>Semantic top-k</span><span id="lbl-topk">5</span></div>
+    <input type="range" id="opt-topk" min="1" max="15" step="1" value="5">
+  </div>
+  <div class="slider-row">
+    <div class="slider-head"><span>Focus depth</span><span id="lbl-depth">1</span></div>
+    <input type="range" id="opt-depth" min="1" max="3" step="1" value="1">
+  </div>
+
+  <div id="focus-bar" class="focus-bar hidden">
+    <span id="focus-label"></span>
+    <button class="btn btn-small" id="btn-exit-focus" type="button">Clear</button>
+  </div>
+
+  <div class="section-label">Folders</div>
+  <div class="legend" id="legend"></div>
+
+  <div class="btn-row">
+    <button class="btn" id="btn-reheat" type="button">Re-layout</button>
+    <button class="btn" id="btn-reset" type="button">Reset view</button>
+    <button class="btn" id="btn-logout" type="button">Sign out</button>
+  </div>
+</aside>
+
+<aside id="side-panel" class="hidden">
+  <div class="sp-head">
+    <div class="sp-head-text">
+      <h2 class="sp-title" id="sp-title"></h2>
+      <div class="sp-path" id="sp-path"></div>
+      <div class="sp-meta" id="sp-meta"></div>
+    </div>
+    <button class="sp-close" id="sp-close" type="button" aria-label="Close">&times;</button>
+  </div>
+  <div class="sp-body" id="sp-body"></div>
+</aside>
+
+<div id="status" class="hidden"></div>
+
+<script>
+(() => {
+  const PALETTE = [
+    "#60a5fa", "#34d399", "#a78bfa", "#f472b6", "#38bdf8",
+    "#fb923c", "#4ade80", "#e879f9", "#facc15", "#2dd4bf",
+    "#818cf8", "#f87171",
+  ];
+  const folderColorMap = new Map();
+  function folderColor(folder, kind) {
+    if (kind === "unresolved") return "#64748b";
+    if (kind === "pending") return "#f59e0b";
+    if (!folderColorMap.has(folder)) {
+      folderColorMap.set(folder, PALETTE[folderColorMap.size % PALETTE.length]);
+    }
+    return folderColorMap.get(folder);
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function renderInline(text) {
+    let out = escapeHtml(text);
+    const codes = [];
+    out = out.replace(/`([^`]+)`/g, (_, c) => {
+      codes.push(`<code>${c}</code>`);
+      return `\u0000${codes.length - 1}\u0000`;
+    });
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+    return out;
+  }
+
+  function renderMarkdown(src) {
+    const lines = String(src ?? "").replace(/\r\n/g, "\n").split("\n");
+    const html = [];
+    let inCode = false;
+    let codeBuf = [];
+    let inList = false;
+    const closeList = () => { if (inList) { html.push("</ul>"); inList = false; } };
+    for (const line of lines) {
+      if (/^\s*(```|~~~)/.test(line)) {
+        closeList();
+        if (inCode) {
+          html.push(`<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`);
+          codeBuf = [];
+          inCode = false;
+        } else {
+          inCode = true;
+        }
+        continue;
+      }
+      if (inCode) { codeBuf.push(line); continue; }
+      const h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { closeList(); html.push(`<h${h[1].length}>${renderInline(h[2])}</h${h[1].length}>`); continue; }
+      if (/^\s*[-*]\s+/.test(line)) {
+        if (!inList) { html.push("<ul>"); inList = true; }
+        html.push(`<li>${renderInline(line.replace(/^\s*[-*]\s+/, ""))}</li>`);
+        continue;
+      }
+      if (line.startsWith("> ")) { closeList(); html.push(`<blockquote>${renderInline(line.slice(2))}</blockquote>`); continue; }
+      if (!line.trim()) { closeList(); continue; }
+      closeList();
+      html.push(`<p>${renderInline(line)}</p>`);
+    }
+    if (inCode) html.push(`<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`);
+    closeList();
+    return html.join("");
+  }
+
+  function renderDiff(diff) {
+    return String(diff).split("\n").map((line) => {
+      let cls = "";
+      if (line.startsWith("+") && !line.startsWith("+++")) cls = "add";
+      else if (line.startsWith("-") && !line.startsWith("---")) cls = "del";
+      else if (line.startsWith("@@")) cls = "hunk";
+      return `<div class="${cls}">${escapeHtml(line)}</div>`;
+    }).join("");
+  }
+
+  const state = {
+    nodes: [],
+    nodeMap: new Map(),
+    edges: [],
+    rawEdges: [],
+    stats: {},
+    cam: { x: 0, y: 0, scale: 1 },
+    hover: null,
+    selected: null,
+    dragNode: null,
+    panning: false,
+    panStart: { x: 0, y: 0, cx: 0, cy: 0 },
+    pointerMoved: false,
+    alpha: 1,
+    center: null,
+    activeFolder: null,
+    search: "",
+    showLinks: true,
+    showSemantic: true,
+    showUnresolved: true,
+    showPending: false,
+    minSim: 0.65,
+    topK: 5,
+    depth: 1,
+    rafId: null,
+  };
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const hud = document.getElementById("hud");
+  const loginOverlay = document.getElementById("login-overlay");
+  const loginForm = document.getElementById("login-form");
+  const loginToken = document.getElementById("login-token");
+  const loginError = document.getElementById("login-error");
+  const statusEl = document.getElementById("status");
+  const sidePanel = document.getElementById("side-panel");
+
+  function setStatus(msg) {
+    if (!msg) { statusEl.classList.add("hidden"); return; }
+    statusEl.textContent = msg;
+    statusEl.classList.remove("hidden");
+  }
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function screenToWorld(sx, sy) {
+    return {
+      x: (sx - window.innerWidth / 2) / state.cam.scale + state.cam.x,
+      y: (sy - window.innerHeight / 2) / state.cam.scale + state.cam.y,
+    };
+  }
+
+  function nodeRadius(n) {
+    if (n.kind === "unresolved") return 5;
+    if (n.kind === "pending") return 7.5;
+    return 6 + Math.min(10, Math.sqrt(n.degree || 0) * 2.5);
+  }
+
+  function visibleEdges() {
+    return state.rawEdges.filter((e) => {
+      if (e.kind === "link") return state.showLinks;
+      if (e.kind === "semantic") return state.showSemantic;
+      if (e.kind === "unresolved") return state.showUnresolved;
+      if (e.kind === "pending") return state.showPending;
+      return true;
+    });
+  }
+
+  function matchesFilter(n) {
+    if (state.activeFolder && n.folder !== state.activeFolder) return false;
+    if (!state.search) return true;
+    const q = state.search.toLowerCase();
+    return (n.label || "").toLowerCase().includes(q) || (n.path || "").toLowerCase().includes(q);
+  }
+
+  function neighborSet(nodeId) {
+    const s = new Set([nodeId]);
+    for (const e of visibleEdges()) {
+      if (e.source === nodeId) s.add(e.target);
+      else if (e.target === nodeId) s.add(e.source);
+    }
+    return s;
+  }
+
+  function showLogin(msg = "") {
+    hud.classList.add("hidden");
+    sidePanel.classList.add("hidden");
+    loginOverlay.classList.remove("hidden");
+    loginError.textContent = msg;
+    loginToken.focus();
+  }
+
+  function showApp() {
+    loginOverlay.classList.add("hidden");
+    hud.classList.remove("hidden");
+  }
+
+  async function apiFetch(url, opts = {}) {
+    const res = await fetch(url, { credentials: "same-origin", ...opts });
+    if (res.status === 401) {
+      showLogin();
+      throw new Error("unauthorized");
+    }
+    return res;
+  }
+
+  async function loadGraph() {
+    setStatus("Loading graph…");
+    const params = new URLSearchParams({
+      include_semantic: String(state.showSemantic),
+      include_unresolved: String(state.showUnresolved),
+      include_pending: String(state.showPending),
+      min_similarity: state.minSim.toFixed(2),
+      top_k: String(state.topK),
+      depth: String(state.depth),
+    });
+    if (state.center) params.set("center", state.center);
+    try {
+      const res = await apiFetch(`/api/graph?${params}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatus(err.detail || `Error loading graph (${res.status})`);
+        return;
+      }
+      const data = await res.json();
+      showApp();
+      applyGraphData(data);
+      setStatus(data.nodes.length ? "" : "No notes in the vault yet.");
+    } catch (err) {
+      if (err.message !== "unauthorized") setStatus("Failed to load graph.");
+    }
+  }
+
+  function applyGraphData(data) {
+    const oldPos = new Map(state.nodes.map((n) => [n.id, { x: n.x, y: n.y, vx: n.vx, vy: n.vy }]));
+    const count = Math.max(1, data.nodes.length);
+    const spread = Math.max(180, Math.sqrt(count) * 58);
+
+    state.nodes = data.nodes.map((n, i) => {
+      const prev = oldPos.get(n.id);
+      if (prev) return { ...n, x: prev.x, y: prev.y, vx: prev.vx * 0.3, vy: prev.vy * 0.3 };
+      const angle = (i / count) * Math.PI * 2;
+      const r = spread * (0.45 + 0.55 * ((i * 37) % 100) / 100);
+      return { ...n, x: Math.cos(angle) * r, y: Math.sin(angle) * r, vx: 0, vy: 0 };
+    });
+    state.nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
+    state.rawEdges = data.edges;
+    state.stats = data.stats || {};
+    state.alpha = 1;
+
+    renderStats();
+    renderLegend();
+    renderFocusBar();
+    startLoop();
+  }
+
+  function renderStats() {
+    const s = state.stats;
+    const pills = [
+      `${s.notes ?? 0} notes`,
+      `${s.links ?? 0} links`,
+      `${s.semantic ?? 0} similar`,
+    ];
+    if (s.unresolved) pills.push(`${s.unresolved} ghost`);
+    if (s.pending) pills.push(`${s.pending} pending`);
+    document.getElementById("stats").innerHTML = pills.map((p) => `<span class="stat">${escapeHtml(p)}</span>`).join("");
+  }
+
+  function renderLegend() {
+    const folders = new Map();
+    for (const n of state.nodes) {
+      if (n.kind !== "note") continue;
+      folders.set(n.folder, (folders.get(n.folder) || 0) + 1);
+    }
+    const el = document.getElementById("legend");
+    el.innerHTML = "";
+    for (const [folder, count] of [...folders.entries()].sort()) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `chip${state.activeFolder === folder ? " active" : ""}`;
+      chip.innerHTML = `<span class="dot" style="background:${folderColor(folder, "note")}"></span>${escapeHtml(folder)} (${count})`;
+      chip.addEventListener("click", () => {
+        state.activeFolder = state.activeFolder === folder ? null : folder;
+        renderLegend();
+      });
+      el.appendChild(chip);
+    }
+  }
+
+  function renderFocusBar() {
+    const bar = document.getElementById("focus-bar");
+    const lbl = document.getElementById("focus-label");
+    if (state.center) {
+      bar.classList.remove("hidden");
+      lbl.textContent = `Focus: ${state.center}`;
+    } else {
+      bar.classList.add("hidden");
+    }
+  }
+
+  function stepPhysics() {
+    const nodes = state.nodes;
+    if (!nodes.length || state.alpha < 0.008) return;
+    const edges = visibleEdges();
+    const kRepel = 3800;
+    const n = nodes.length;
+
+    // Gentle centering gravity
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      a.vx -= a.x * 0.009 * state.alpha;
+      a.vy -= a.y * 0.009 * state.alpha;
+    }
+
+    // Repulsion
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dist2 = dx * dx + dy * dy + 0.01;
+        if (dist2 > 140000) continue;
+        const dist = Math.sqrt(dist2);
+        const f = (kRepel / dist2) * state.alpha;
+        const fx = (dx / dist) * f;
+        const fy = (dy / dist) * f;
+        a.vx -= fx;
+        a.vy -= fy;
+        b.vx += fx;
+        b.vy += fy;
+      }
+    }
+
+    // Springs along visible edges
+    for (const e of edges) {
+      const a = state.nodeMap.get(e.source);
+      const b = state.nodeMap.get(e.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const ideal = e.kind === "link" ? 86 : e.kind === "pending" ? 68 : e.kind === "unresolved" ? 78 : 118;
+      const stiffness = e.kind === "link" ? 0.065 : e.kind === "semantic" ? 0.025 * (e.weight || 0.7) : 0.04;
+      const f = (dist - ideal) * stiffness * state.alpha;
+      const fx = (dx / dist) * f;
+      const fy = (dy / dist) * f;
+      a.vx += fx;
+      a.vy += fy;
+      b.vx -= fx;
+      b.vy -= fy;
+    }
+
+    // Integrate
+    for (const node of nodes) {
+      if (node === state.dragNode) { node.vx = 0; node.vy = 0; continue; }
+      node.vx *= 0.84;
+      node.vy *= 0.84;
+      node.x += node.vx;
+      node.y += node.vy;
+    }
+    state.alpha *= 0.992;
+  }
+
+  function draw() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(state.cam.scale, state.cam.scale);
+    ctx.translate(-state.cam.x, -state.cam.y);
+
+    const activeId = state.hover?.id || state.selected;
+    const hood = activeId ? neighborSet(activeId) : null;
+    const hasFilter = Boolean(state.activeFolder || state.search);
+    const edges = visibleEdges();
+
+    // Edges
+    for (const e of edges) {
+      const a = state.nodeMap.get(e.source);
+      const b = state.nodeMap.get(e.target);
+      if (!a || !b) continue;
+      const connected = activeId && (e.source === activeId || e.target === activeId);
+      const filteredOut = hasFilter && (!matchesFilter(a) && !matchesFilter(b));
+      let alpha = 1;
+      if (hood && !connected) alpha = 0.08;
+      else if (filteredOut) alpha = 0.08;
+
+      ctx.save();
+      ctx.beginPath();
+      if (e.kind === "link") {
+        ctx.strokeStyle = connected ? "rgba(147, 197, 253, 0.92)" : `rgba(148, 163, 184, ${0.42 * alpha})`;
+        ctx.lineWidth = connected ? 1.8 : 1.1;
+      } else if (e.kind === "semantic") {
+        const wFactor = Math.max(0.25, ((e.weight || 0.65) - 0.3) / 0.7);
+        ctx.strokeStyle = connected ? "rgba(45, 212, 191, 0.9)" : `rgba(45, 212, 191, ${0.38 * wFactor * alpha})`;
+        ctx.lineWidth = connected ? 1.6 : 0.9 + wFactor * 0.8;
+        ctx.setLineDash([4, 4]);
+      } else if (e.kind === "unresolved") {
+        ctx.strokeStyle = `rgba(100, 116, 139, ${0.38 * alpha})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 3]);
+      } else if (e.kind === "pending") {
+        ctx.strokeStyle = `rgba(245, 158, 11, ${0.7 * alpha})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 3]);
+      }
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Subtle directional arrowhead for explicit links
+      if (e.kind === "link" && (!hood || connected) && !filteredOut) {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 20) {
+          const r = nodeRadius(b) + 3;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          const ax = b.x - ux * r;
+          const ay = b.y - uy * r;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax - ux * 5.5 - uy * 2.8, ay - uy * 5.5 + ux * 2.8);
+          ctx.lineTo(ax - ux * 5.5 + uy * 2.8, ay - uy * 5.5 - ux * 2.8);
+          ctx.closePath();
+          ctx.fillStyle = connected ? "rgba(147, 197, 253, 0.95)" : "rgba(148, 163, 184, 0.55)";
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Nodes
+    const showAllLabels = state.cam.scale > 0.72 || state.nodes.length <= 45;
+    for (const node of state.nodes) {
+      const r = nodeRadius(node);
+      const isSelected = node.id === state.selected;
+      const isHover = node === state.hover;
+      const inHood = !hood || hood.has(node.id);
+      const inFilter = matchesFilter(node);
+      let alpha = 1;
+      if (!inHood) alpha = 0.16;
+      else if (hasFilter && !inFilter) alpha = 0.14;
+
+      const color = folderColor(node.folder, node.kind);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+
+      if (node.kind === "note") {
+        ctx.fillStyle = color;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#0d1016";
+        ctx.fill();
+        ctx.setLineDash([2.5, 2.5]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = node.kind === "pending" ? 2 : 1.3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (isSelected || isHover || node.id === state.center) {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + 3.5, 0, Math.PI * 2);
+        ctx.strokeStyle = node.id === state.center ? "#facc15" : "#ffffff";
+        ctx.lineWidth = isSelected ? 2 : 1.3;
+        ctx.stroke();
+      }
+
+      if (showAllLabels || isHover || isSelected || (hasFilter && inFilter) || (hood && inHood && activeId)) {
+        const fontSize = Math.max(9.5, Math.min(13, 11.5 / Math.pow(state.cam.scale, 0.25)));
+        ctx.font = `${isSelected || isHover ? "600 " : ""}${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = node.kind === "unresolved" ? "#94a3b8" : node.kind === "pending" ? "#fcd34d" : "#e6ebf2";
+        const label = node.label.length > 34 ? `${node.label.slice(0, 33)}…` : node.label;
+        ctx.fillText(label, node.x, node.y + r + 4);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function startLoop() {
+    if (state.rafId !== null) return;
+    const tick = () => {
+      stepPhysics();
+      draw();
+      state.rafId = requestAnimationFrame(tick);
+    };
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  function findNodeAt(sx, sy) {
+    const p = screenToWorld(sx, sy);
+    for (let i = state.nodes.length - 1; i >= 0; i--) {
+      const n = state.nodes[i];
+      const r = nodeRadius(n) + 5 / state.cam.scale;
+      const dx = p.x - n.x;
+      const dy = p.y - n.y;
+      if (dx * dx + dy * dy <= r * r) return n;
+    }
+    return null;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const hit = findNodeAt(e.clientX, e.clientY);
+    state.pointerMoved = false;
+    if (hit) {
+      state.dragNode = hit;
+      state.alpha = Math.max(state.alpha, 0.35);
+      canvas.classList.add("dragging");
+    } else {
+      state.panning = true;
+      state.panStart = { x: e.clientX, y: e.clientY, cx: state.cam.x, cy: state.cam.y };
+      canvas.classList.add("dragging");
+    }
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (state.dragNode) {
+      state.pointerMoved = true;
+      const p = screenToWorld(e.clientX, e.clientY);
+      state.dragNode.x = p.x;
+      state.dragNode.y = p.y;
+      state.alpha = Math.max(state.alpha, 0.2);
+      return;
+    }
+    if (state.panning) {
+      const dx = e.clientX - state.panStart.x;
+      const dy = e.clientY - state.panStart.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) state.pointerMoved = true;
+      state.cam.x = state.panStart.cx - dx / state.cam.scale;
+      state.cam.y = state.panStart.cy - dy / state.cam.scale;
+      return;
+    }
+    const hit = findNodeAt(e.clientX, e.clientY);
+    state.hover = hit;
+    canvas.classList.toggle("hovering", Boolean(hit));
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    const wasClick = !state.pointerMoved;
+    const clickedNode = state.dragNode;
+    state.dragNode = null;
+    state.panning = false;
+    canvas.classList.remove("dragging");
+    if (wasClick) {
+      if (clickedNode) selectNode(clickedNode);
+      else closePanel();
+    }
+  });
+
+  canvas.addEventListener("dblclick", (e) => {
+    const hit = findNodeAt(e.clientX, e.clientY);
+    if (hit && hit.kind === "note") {
+      state.center = state.center === hit.path ? null : hit.path;
+      loadGraph();
+    }
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const before = screenToWorld(e.clientX, e.clientY);
+    const factor = Math.exp(-e.deltaY * 0.0014);
+    state.cam.scale = Math.max(0.18, Math.min(4.5, state.cam.scale * factor));
+    const after = screenToWorld(e.clientX, e.clientY);
+    state.cam.x += before.x - after.x;
+    state.cam.y += before.y - after.y;
+  }, { passive: false });
+
+  function closePanel() {
+    state.selected = null;
+    sidePanel.classList.add("hidden");
+  }
+  document.getElementById("sp-close").addEventListener("click", closePanel);
+
+  function focusNodeCamera(nodeId) {
+    const n = state.nodeMap.get(nodeId);
+    if (n) {
+      state.cam.x = n.x;
+      state.cam.y = n.y;
+    }
+  }
+
+  async function selectNode(node) {
+    state.selected = node.id;
+    sidePanel.classList.remove("hidden");
+    const titleEl = document.getElementById("sp-title");
+    const pathEl = document.getElementById("sp-path");
+    const metaEl = document.getElementById("sp-meta");
+    const bodyEl = document.getElementById("sp-body");
+
+    titleEl.textContent = node.label;
+    pathEl.textContent = node.path;
+    metaEl.innerHTML = "";
+    bodyEl.innerHTML = `<div style="color:var(--muted)">Loading…</div>`;
+
+    if (node.kind === "unresolved") {
+      metaEl.innerHTML = `<span class="badge badge-ghost">Unresolved link</span>`;
+      const sources = state.rawEdges
+        .filter((e) => e.target === node.id)
+        .map((e) => state.nodeMap.get(e.source))
+        .filter(Boolean);
+      const html = ['<div class="section-label">Linked from</div><div class="sp-links">'];
+      for (const s of sources) {
+        html.push(`<button class="rel-item" data-jump="${escapeHtml(s.id)}"><span>${escapeHtml(s.label)}</span><span class="rel-kind">${escapeHtml(s.path)}</span></button>`);
+      }
+      html.push("</div>");
+      bodyEl.innerHTML = html.join("");
+      bindJumpButtons(bodyEl);
+      return;
+    }
+
+    if (node.kind === "pending") {
+      try {
+        const res = await apiFetch(`/api/pending/${encodeURIComponent(node.pending_id)}`);
+        const d = await res.json();
+        const shortId = d.id.slice(0, 8);
+        metaEl.innerHTML = `<span class="badge badge-pending">Pending ${escapeHtml(d.action)}</span>`
+          + `<span class="badge">from ${escapeHtml(d.agent)}</span>`
+          + `<span class="badge">${escapeHtml(d.created_at.slice(0, 16).replace("T", " "))}</span>`;
+        let html = "";
+        if (d.reason) html += `<p style="color:var(--muted);margin-top:0"><strong>Reason:</strong> ${escapeHtml(d.reason)}</p>`;
+        if (d.diff !== null) {
+          html += `<div class="section-label">Proposed diff</div><div class="diff">${renderDiff(d.diff || "(no differences)")}</div>`;
+        } else {
+          html += `<div class="section-label">Proposed content</div><div class="md">${renderMarkdown(d.content)}</div>`;
+        }
+        html += `<div class="cli-hint">Read-only preview. Review &amp; approve locally:<code>uv run python -m scripts.pending show ${escapeHtml(shortId)}</code><code>uv run python -m scripts.pending approve ${escapeHtml(shortId)}</code></div>`;
+        bodyEl.innerHTML = html;
+      } catch (err) {
+        if (err.message !== "unauthorized") bodyEl.textContent = "Failed to load proposal.";
+      }
+      return;
+    }
+
+    try {
+      const params = new URLSearchParams({
+        path: node.path,
+        min_similarity: state.minSim.toFixed(2),
+      });
+      const res = await apiFetch(`/api/note?${params}`);
+      if (!res.ok) {
+        bodyEl.textContent = `Could not load note (${res.status})`;
+        return;
+      }
+      const d = await res.json();
+      titleEl.textContent = d.title;
+      pathEl.textContent = d.path;
+      const focusBtn = document.createElement("button");
+      focusBtn.type = "button";
+      focusBtn.className = "btn btn-small btn-primary";
+      focusBtn.textContent = state.center === d.path ? "Clear focus" : "Focus neighborhood";
+      focusBtn.addEventListener("click", () => {
+        state.center = state.center === d.path ? null : d.path;
+        loadGraph();
+        focusBtn.textContent = state.center === d.path ? "Clear focus" : "Focus neighborhood";
+      });
+      metaEl.innerHTML = `<span class="badge"><span class="dot" style="display:inline-block;margin-right:4px;background:${folderColor(node.folder, "note")}"></span>${escapeHtml(node.folder)}</span>`
+        + `<span class="badge">${escapeHtml(d.updated_at.slice(0, 10))}</span>`;
+      metaEl.appendChild(focusBtn);
+
+      const parts = [];
+      if (d.outgoing.length) {
+        parts.push('<div class="section-label">Outgoing links</div><div class="sp-links">');
+        for (const l of d.outgoing) {
+          if (l.resolved) {
+            parts.push(`<button class="rel-item" data-jump="${escapeHtml(l.path)}"><span>${escapeHtml(l.title)}</span><span class="rel-kind">${escapeHtml(l.link_kind)}</span></button>`);
+          } else {
+            parts.push(`<div class="rel-item unresolved"><span>${escapeHtml(l.path)}</span><span class="rel-kind">unresolved</span></div>`);
+          }
+        }
+        parts.push("</div>");
+      }
+      if (d.backlinks.length) {
+        parts.push('<div class="section-label">Backlinks</div><div class="sp-links">');
+        for (const b of d.backlinks) {
+          parts.push(`<button class="rel-item" data-jump="${escapeHtml(b.path)}"><span>${escapeHtml(b.title)}</span><span class="rel-kind">${escapeHtml(b.link_kind)}</span></button>`);
+        }
+        parts.push("</div>");
+      }
+      if (d.similar.length) {
+        parts.push('<div class="section-label">Semantically similar</div><div class="sp-links">');
+        for (const s of d.similar) {
+          parts.push(`<button class="rel-item" data-jump="${escapeHtml(s.path)}"><span>${escapeHtml(s.title)}</span><span class="rel-score">${(s.score * 100).toFixed(0)}%</span></button>`);
+        }
+        parts.push("</div>");
+      }
+      parts.push(`<div class="md">${renderMarkdown(d.content)}</div>`);
+      bodyEl.innerHTML = parts.join("");
+      bindJumpButtons(bodyEl);
+    } catch (err) {
+      if (err.message !== "unauthorized") bodyEl.textContent = "Failed to load note.";
+    }
+  }
+
+  function bindJumpButtons(container) {
+    for (const btn of container.querySelectorAll("[data-jump]")) {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-jump");
+        const target = state.nodeMap.get(id);
+        if (target) {
+          focusNodeCamera(id);
+          selectNode(target);
+        } else {
+          selectNode({ id, kind: "note", path: id, label: id, folder: id.includes("/") ? id.split("/")[0] : "root" });
+        }
+      });
+    }
+  }
+
+  // Controls
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    loginError.textContent = "";
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ token: loginToken.value }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      loginError.textContent = err.detail || "Invalid token";
+      return;
+    }
+    loginToken.value = "";
+    loadGraph();
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    showLogin();
+  });
+
+  document.getElementById("btn-reheat").addEventListener("click", () => { state.alpha = 1; });
+  document.getElementById("btn-reset").addEventListener("click", () => { state.cam = { x: 0, y: 0, scale: 1 }; });
+  document.getElementById("btn-exit-focus").addEventListener("click", () => {
+    state.center = null;
+    loadGraph();
+  });
+
+  const searchInput = document.getElementById("search");
+  searchInput.addEventListener("input", () => { state.search = searchInput.value.trim(); });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && state.search) {
+      const match = state.nodes.find((n) => matchesFilter(n));
+      if (match) { focusNodeCamera(match.id); selectNode(match); }
+    }
+  });
+
+  document.getElementById("opt-links").addEventListener("change", (e) => { state.showLinks = e.target.checked; state.alpha = Math.max(state.alpha, 0.35); });
+  document.getElementById("opt-semantic").addEventListener("change", (e) => { state.showSemantic = e.target.checked; loadGraph(); });
+  document.getElementById("opt-unresolved").addEventListener("change", (e) => { state.showUnresolved = e.target.checked; loadGraph(); });
+  document.getElementById("opt-pending").addEventListener("change", (e) => { state.showPending = e.target.checked; loadGraph(); });
+
+  const simSlider = document.getElementById("opt-sim");
+  const simLbl = document.getElementById("lbl-sim");
+  simSlider.addEventListener("input", () => { simLbl.textContent = Number(simSlider.value).toFixed(2); });
+  simSlider.addEventListener("change", () => { state.minSim = Number(simSlider.value); loadGraph(); });
+
+  const topkSlider = document.getElementById("opt-topk");
+  const topkLbl = document.getElementById("lbl-topk");
+  topkSlider.addEventListener("input", () => { topkLbl.textContent = topkSlider.value; });
+  topkSlider.addEventListener("change", () => { state.topK = Number(topkSlider.value); loadGraph(); });
+
+  const depthSlider = document.getElementById("opt-depth");
+  const depthLbl = document.getElementById("lbl-depth");
+  depthSlider.addEventListener("input", () => { depthLbl.textContent = depthSlider.value; });
+  depthSlider.addEventListener("change", () => { state.depth = Number(depthSlider.value); if (state.center) loadGraph(); });
+
+  loadGraph();
+})();
+</script>
+</body>
+</html>

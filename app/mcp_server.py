@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
-from app import proposals, tools
+from app import graph, proposals, tools
 from app.auth import agent_from_header, get_agent_keys
 from app.db import connect
 from app.embeddings import GeminiEmbedder
@@ -22,9 +22,11 @@ mcp = FastMCP(
     "neuroly",
     instructions=(
         "Yash's private second brain. Use `search` to find passages (each has a citation: "
-        "quote it). Use `get_context` to read a whole note. `add_note` and `update_note` only "
-        "PROPOSE changes: they wait in a pending queue until Yash approves, so never tell the "
-        "user a note was saved or is searchable until then."
+        "quote it). Use `get_context` to read a whole note. Use `get_related` to inspect a "
+        "note's outgoing links, backlinks, and similar notes, and `get_graph` to explore the "
+        "note graph or a local neighborhood. `add_note` and `update_note` only PROPOSE "
+        "changes: they wait in a pending queue until Yash approves, so never tell the user "
+        "a note was saved or is searchable until then."
     ),
     stateless_http=True,
     json_response=True,
@@ -68,6 +70,39 @@ def list_recent(limit: int = 10) -> list[dict]:
     """List the most recently changed notes (path, title, updated_at)."""
     with _db() as conn:
         return tools.list_recent(conn, limit)
+
+
+@mcp.tool()
+def get_related(
+    path: str, limit: int = 5, min_similarity: float = graph.DEFAULT_MIN_SIMILARITY
+) -> dict:
+    """Return outgoing links, backlinks, and semantically similar notes for one note."""
+    with _db() as conn:
+        return graph.get_related(conn, path, limit=limit, min_similarity=min_similarity)
+
+
+@mcp.tool()
+def get_graph(
+    center: str | None = None,
+    depth: int = 1,
+    include_semantic: bool = True,
+    include_unresolved: bool = False,
+    include_pending: bool = False,
+    min_similarity: float = graph.DEFAULT_MIN_SIMILARITY,
+    top_k: int = graph.DEFAULT_TOP_K,
+) -> dict:
+    """Return nodes, edges, and stats for the knowledge graph (or a neighborhood around center)."""
+    with _db() as conn:
+        return graph.build_graph(
+            conn,
+            center=center,
+            depth=depth,
+            include_semantic=include_semantic,
+            include_unresolved=include_unresolved,
+            include_pending=include_pending,
+            min_similarity=min_similarity,
+            top_k=top_k,
+        )
 
 
 @mcp.tool()

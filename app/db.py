@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     vault_path: str = ""
     agent_keys: str = ""
+    viewer_token: str = ""
 
 
 def connect() -> psycopg.Connection:

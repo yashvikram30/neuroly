@@ -1,9 +1,12 @@
+import hashlib
 import hmac
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException
 
 from app.db import Settings
+
+VIEWER_COOKIE_NAME = "neuroly_viewer"
 
 
 def parse_agent_keys(raw: str) -> dict[str, str]:
@@ -53,3 +56,32 @@ def require_agent(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return agent
+
+
+def get_viewer_token() -> str:
+    return Settings().viewer_token
+
+
+def viewer_cookie_value(token: str) -> str:
+    """Derive the cookie value from VIEWER_TOKEN so the raw token isn't stored in cookies."""
+    return hmac.new(
+        token.encode(), b"neuroly-viewer-session", hashlib.sha256
+    ).hexdigest()
+
+
+def verify_viewer_token(expected: str, presented: str | None) -> bool:
+    if not expected or not presented:
+        return False
+    return hmac.compare_digest(expected.encode(), presented.encode())
+
+
+def require_viewer(
+    expected: Annotated[str, Depends(get_viewer_token)],
+    session: Annotated[str | None, Cookie(alias=VIEWER_COOKIE_NAME)] = None,
+) -> None:
+    """FastAPI dependency: requires a valid viewer session cookie."""
+    if not expected or not session:
+        raise HTTPException(status_code=401, detail="Viewer authentication required")
+    valid = viewer_cookie_value(expected)
+    if not hmac.compare_digest(valid.encode(), session.encode()):
+        raise HTTPException(status_code=401, detail="Viewer authentication required")

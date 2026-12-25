@@ -40,3 +40,15 @@ CREATE TABLE IF NOT EXISTS pending_notes (
     decided_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS pending_notes_status_idx ON pending_notes (status, created_at);
+
+-- Explicit links extracted from note Markdown ([[wikilinks]] and relative .md links).
+-- Stores raw_target; canonical resolution happens against live notes.path so backlinks
+-- never go stale when notes are added, approved, or deleted.
+CREATE TABLE IF NOT EXISTS note_links (
+    id             bigserial PRIMARY KEY,
+    source_note_id uuid NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    raw_target     text NOT NULL,
+    link_kind      text NOT NULL CHECK (link_kind IN ('wikilink', 'markdown')),
+    UNIQUE (source_note_id, raw_target, link_kind)
+);
+CREATE INDEX IF NOT EXISTS note_links_source_idx ON note_links (source_note_id);

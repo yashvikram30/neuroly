@@ -18,11 +18,13 @@ def _clean():
     app.dependency_overrides.clear()
 
 
-def test_exactly_the_five_tools_are_registered():
+def test_exactly_the_seven_tools_are_registered():
     tools = asyncio.run(mcp_server.mcp.list_tools())
     assert sorted(t.name for t in tools) == [
         "add_note",
         "get_context",
+        "get_graph",
+        "get_related",
         "list_recent",
         "search",
         "update_note",
